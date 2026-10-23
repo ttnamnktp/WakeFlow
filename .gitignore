@@ -1,0 +1,98 @@
+# ==========================================
+# WakeFlow - .gitignore
+# ==========================================
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+conda-env/
+
+# Environment variables / Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+
+# Node.js / Frontend
+node_modules/
+.npm/
+.next/
+.nuxt/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+tmp/
+temp/
+.cache/
+*.tmp
+*.bak
+
+# Machine Learning / Computer Vision
+checkpoints/
+weights/
+datasets/
+data/raw/
+outputs/
+runs/
+wandb/
+mlruns/
+
+# Model files
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.tflite
+*.task
+
+
+# Mobile development
+.gradle/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+android/local.properties
+ios/Pods/
+
+# Local builds
+out/
+release/
+debug/

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WakeFlow · Modular Alarm Demo</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<div class="shell">
+  <header class="topbar"><div class="logo">☀ WakeFlow <small>v0.1</small></div><span class="subtitle">Modular wake-up missions · prototype</span></header>
+  <div class="intro"><p class="eyebrow">ALARM + CHALLENGES</p><h1>Earn your quiet morning.</h1><p>Create your own wake-up challenge sequence. Every challenge is an independent module.</p></div>
+  <div class="layout">
+    <section class="card" id="editor">
+      <div class="section-head"><h2>01 · Alarm schedule</h2><span class="pill">Web demo</span></div>
+      <div class="alarm-config"><label>Alarm time <input type="time" id="alarm-time" value="07:00" /></label><button id="arm" class="primary">Set alarm</button></div>
+      <p id="scheduled" class="muted">No alarm scheduled. Select “Try now” to test the challenge sequence.</p>
+      <div class="separator"></div>
+      <div class="section-head"><h2>02 · Challenge sequence</h2><span id="task-total" class="pill">0 challenges</span></div>
+      <div id="chosen-tasks"></div>
+      <h3>Add a challenge</h3>
+      <div id="catalog" class="catalog"></div>
+      <div class="actions"><button id="try-now" class="primary">▶ Try now</button><button id="save">Save settings</button></div>
+      <p class="tip">No AI model needed to try <strong>Keyboard Math</strong> and <strong>Tap Challenge</strong>. Camera-based challenges load their models only when activated.</p>
+    </section>
+    <aside class="card mission" id="mission-panel">
+      <div class="section-head"><h2>03 · Active alarm</h2><span id="mission-state" class="pill">Not started</span></div>
+      <div class="hero-icon">⏰</div>
+      <h3 id="mission-title">Ready to wake up?</h3>
+      <p class="muted" id="mission-desc">Set an alarm or select “Try now”.</p>
+      <div class="progress-track"><div id="progress-fill"></div></div>
+      <div class="step-line" id="step-line">0 / 0 challenges</div>
+      <div id="challenge-host" class="challenge-host"></div>
+      <div id="mission-message" class="notice" hidden></div>
+      <button id="emergency" class="danger subtle-btn" hidden>Emergency stop / Exit demo</button>
+    </aside>
+  </div>
+  <footer>This prototype works only while the tab is open and the device is awake · Not a reliable system alarm · Camera processing runs locally; MediaPipe code/models load on demand</footer>
+</div>
+<script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>

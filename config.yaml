@@ -1,0 +1,47 @@
+# Stage 3: core + independent TSM and Farneback modules.
+video:
+  source: 0
+scheduling:
+  tsm_target_fps: 8  # inherited from original standalone Online TSM demo
+recognition:
+  tsm_dir: modules/recognition/backbones  # override with --tsm-dir
+  checkpoint: checkpoints/online_tsm_exercise_best.pt  # override with --checkpoint
+  classes: [Squat, Push-up]
+  warmup_frames: 16   # inherited display behavior; not architecture
+  logit_avg_window: 8  # inherited optional smoothing; NOT temporal cache
+  device: auto
+
+# Inherited FROM test_flow_E.py: flow resolution, corner and Farneback settings.
+tracking:
+  size_wh: [320, 240] # pixels. All tracked coordinates and E(t) use these units.
+  max_points: 100
+  quality_level: 0.01
+  min_distance: 6
+  block_size: 5
+  # NEW optional tracking-epoch management, not rep detection.
+  min_points: 10
+  min_valid_fraction: 0.20
+  auto_reinitialize: true
+  farneback:
+    pyr_scale: 0.5
+    levels: 3
+    winsize: 15
+    iterations: 3
+    poly_n: 5
+    poly_sigma: 1.2
+    flags: 0
+
+logging:
+  run_root: experiments
+  log_tracks: true # Can grow large in extended webcam runs; set false if needed.
+  save_fields: true
+  field_save_every: 10  # inherited from flow experiment; count flow-ready frames
+  field_downsample: 4  # inherited spatial decimation; vector magnitude unchanged
+
+display:
+  mirror_preview: false  # mirror preview only; never feed mirrored frames to modules
+flow_visualization:
+  history: 240
+  grid_step: 12
+  arrow_scale: 6.0 # visualization only
+  arrow_threshold: 0.25 # visualization only; px / processed frame

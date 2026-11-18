@@ -1,0 +1,67 @@
+# SYNTHETIC pose plugin: extension demo, NOT real MediaPipe.
+# TSM is disabled so this can run without checkpoint/torch.
+video:
+  source: 0
+scheduling:
+  tsm_target_fps: 8
+recognition:
+  tsm_dir: modules/recognition/backbones
+  checkpoint: checkpoints/online_tsm_exercise_best.pt
+  classes:
+  - Squat
+  - Push-up
+  warmup_frames: 16
+  logit_avg_window: 8
+  device: auto
+tracking:
+  size_wh:
+  - 320
+  - 240
+  max_points: 100
+  quality_level: 0.01
+  min_distance: 6
+  block_size: 5
+  min_points: 10
+  min_valid_fraction: 0.2
+  auto_reinitialize: true
+  farneback:
+    pyr_scale: 0.5
+    levels: 3
+    winsize: 15
+    iterations: 3
+    poly_n: 5
+    poly_sigma: 1.2
+    flags: 0
+logging:
+  run_root: experiments
+  log_tracks: true
+  save_fields: true
+  field_save_every: 10
+  field_downsample: 4
+display:
+  mirror_preview: false
+flow_visualization:
+  history: 240
+  grid_step: 12
+  arrow_scale: 6.0
+  arrow_threshold: 0.25
+feature_pipeline:
+  store:
+    max_events_per_topic: 240
+    max_events_by_topic:
+      flow.observation: 2
+  modules:
+  - name: tsm
+    class: modules.recognition.tsm_adapter:TSMAdapter
+    config_section: recognition
+    target_fps_from: scheduling.tsm_target_fps
+    enabled: false
+  - name: optical_flow
+    class: modules.tracking.optical_flow_adapter:OpticalFlowAdapter
+    config_section: tracking
+    target_fps: null
+    enabled: true
+  - name: pose_mock
+    class: examples.pose_mock:PoseMock
+    target_fps: 15
+    enabled: true

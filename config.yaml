@@ -45,3 +45,23 @@ flow_visualization:
   grid_step: 12
   arrow_scale: 6.0 # visualization only
   arrow_threshold: 0.25 # visualization only; px / processed frame
+
+# Opt-in Unified Feature Stream. Use: python main.py --mode pipeline
+# 'target_fps_from' keeps the EXISTING TSM 8 FPS setting as the single source.
+# New plugins need only their own class and one config entry here.
+feature_pipeline:
+  store:
+    max_events_per_topic: 240
+    max_events_by_topic:
+      flow.observation: 2  # dense HxWx2 arrays: keep very short history
+  modules:
+    - name: tsm
+      class: modules.recognition.tsm_adapter:TSMAdapter
+      config_section: recognition
+      target_fps_from: scheduling.tsm_target_fps
+      enabled: true
+    - name: optical_flow
+      class: modules.tracking.optical_flow_adapter:OpticalFlowAdapter
+      config_section: tracking
+      target_fps: null  # every input frame (original behavior)
+      enabled: true

@@ -186,3 +186,31 @@ The Stage 3 code computes and shows all diagnostics, but real-model numerical
 parity between Stage 2 and Stage 3 still needs your actual TSM checkpoint and a
 fixed video. Unit tests and fake-model integration tests do **not** establish
 real-model accuracy.
+
+---
+
+## Experimental unified feature pipeline (opt-in)
+
+An additive, config-driven feature-stream integration now lives in `core/` and
+`app/pipeline_runner.py`. It wraps the original TSM and Farneback algorithms
+without editing their implementations. The **existing default and `--mode
+core/tsm/flow/both` paths are unchanged**. To use the new engine:
+
+```bash
+python main.py --mode pipeline --source /path/to/video.mp4 --no-display \
+    --tsm-dir /path/to/online_demo --checkpoint /path/to/your_checkpoint.pt
+```
+
+Try the module extension without a TSM checkpoint:
+
+```bash
+python main.py --mode pipeline --config config_pose_demo.yaml \
+    --source /path/to/video.mp4 --no-display
+```
+
+`config_pose_demo.yaml` uses **fake synthetic pose values**, not real MediaPipe.
+The new pipeline writes `signal_events.csv` indexing *all* emitted topics; the
+existing TSM/motion CSVs are still written for their original topics.
+
+For the full interface/merge contract, examples, data-flow explanation, and
+limitations, see **[`docs/FEATURE_STREAM_ARCHITECTURE.md`](docs/FEATURE_STREAM_ARCHITECTURE.md)**.

@@ -76,7 +76,7 @@ class TwoModuleIntegrationTests(unittest.TestCase):
                     return result
 
             argv = [
-                'main.py', '--config', str(cfg_path), '--mode', 'both',
+                'main.py', '--config', str(cfg_path), 
                 '--source', str(video), '--checkpoint', str(fake_checkpoint),
                 '--no-display', '--max-frames', '12',
             ]
@@ -98,7 +98,7 @@ class TwoModuleIntegrationTests(unittest.TestCase):
                 self.assertAlmostEqual(float(row['timestamp_s']),
                                        float(motion[frame_id]['timestamp_s']))
             meta = json.loads((run / 'run_metadata.json').read_text())
-            self.assertEqual(meta['mode'], 'both')
+            self.assertEqual(meta['mode'], 'pipeline')
             self.assertIn('tracking', meta)
             self.assertIn('recognition', meta)
             self.assertIn('checkpoint_sha256', meta['recognition'])

@@ -10,15 +10,14 @@ import unittest
 import numpy as np
 
 from core.data_types import FramePacket
-from core.frame_manager import FrameManager
+from core.pipeline import TimeScheduler
 
 
 class CoreTests(unittest.TestCase):
     def test_tsm_scheduler_8hz_from_30fps(self):
-        manager = FrameManager(tsm_target_fps=8)
+        scheduler = TimeScheduler(8)
         selected = [i for i in range(30)
-                    if manager.should_run_tsm(
-                        FramePacket(i, i / 30.0, np.zeros((2, 2, 3), np.uint8)))]
+                    if scheduler.should_run(i / 30.0)]
         self.assertEqual(selected, [0, 4, 8, 12, 15, 19, 23, 27])
 
 

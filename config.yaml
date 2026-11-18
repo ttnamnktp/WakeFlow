@@ -65,3 +65,46 @@ feature_pipeline:
       config_section: tracking
       target_fps: null  # every input frame (original behavior)
       enabled: true
+    - name: pixel_mean
+      class: modules.image_stats.pixel_mean:PixelMeanModule
+      target_fps: null
+      enabled: true
+
+# Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
+# Built-in consumers retain the original CSV formats and OpenCV windows.
+consumers:
+  - name: event_index
+    class: app.consumers.event_index:EventIndexConsumer
+    enabled: true
+  - name: tsm_csv
+    class: app.consumers.tsm_csv:TSMCSVConsumer
+    requires_modules: [tsm]
+    enabled: true
+  - name: motion_csv
+    class: app.consumers.motion_csv:MotionCSVConsumer
+    requires_modules: [optical_flow]
+    params_from:
+      log_tracks: logging.log_tracks
+      save_fields: logging.save_fields
+      field_save_every: logging.field_save_every
+      field_downsample: logging.field_downsample
+    enabled: true
+  - name: main_preview
+    class: app.consumers.main_preview:MainPreviewConsumer
+    display_only: true
+    params_from:
+      mirror_preview: display.mirror_preview
+      warmup_frames: recognition.warmup_frames
+      classes: recognition.classes
+    enabled: true
+  - name: flow_preview
+    class: app.consumers.flow_preview:FlowPreviewConsumer
+    display_only: true
+    requires_modules: [optical_flow]
+    params_from:
+      mirror_preview: display.mirror_preview
+      history: flow_visualization.history
+      grid_step: flow_visualization.grid_step
+      arrow_scale: flow_visualization.arrow_scale
+      arrow_threshold: flow_visualization.arrow_threshold
+    enabled: true

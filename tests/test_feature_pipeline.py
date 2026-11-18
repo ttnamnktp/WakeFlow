@@ -85,6 +85,30 @@ class FeatureStreamTests(unittest.TestCase):
         p2 = pipeline.process_frame(FramePacket(2, 2/30, frame1.bgr))
         self.assertEqual(p2[1].payload.status, 'manual_reference_reset')
 
+    def test_consumer_plugin_is_loaded_from_config_without_runner_changes(self):
+        from app.consumers.interface import FrameContext
+        from app.consumers.registry import configured_consumers
+        with TemporaryDirectory() as td:
+            run_dir = Path(td)
+            cfg = {'consumers': [
+                {'name': 'counter', 'class': 'examples.topic_counter:TopicCountConsumer',
+                 'enabled': True},
+                {'name': 'optional_flow', 'class': 'app.consumers.motion_csv:MotionCSVConsumer',
+                 'requires_modules': ['optical_flow'], 'enabled': True},
+            ]}
+            consumers = configured_consumers(cfg, run_dir=run_dir,
+                                             enabled_modules={'pose_mock'}, no_display=True)
+            self.assertEqual([name for name, _ in consumers], ['counter'])
+            store = TemporalFeatureStore()
+            packet = FramePacket(0, 0., np.zeros((8, 8, 3), np.uint8))
+            event = SignalEvent('pose.mock', 0, 0., {'knee': 100})
+            store.add(event)
+            for _, consumer in consumers:
+                consumer.process(FrameContext(packet, [event], store, {'pose_mock': 1}))
+                consumer.close()
+            self.assertEqual(json.loads((run_dir / 'topic_counts.json').read_text()),
+                             {'pose.mock': 1})
+
     def test_main_pipeline_logs_original_topics_and_pose_without_code_changes(self):
         import main as application
         import modules.recognition.online_tsm as recognition
@@ -143,7 +167,7 @@ class FeatureStreamTests(unittest.TestCase):
                     return out
 
             argv = [
-                'main.py', '--config', str(cfg_path), '--mode', 'pipeline',
+                'main.py', '--config', str(cfg_path), 
                 '--source', str(video), '--checkpoint', str(ckpt),
                 '--no-display', '--max-frames', '12',
             ]

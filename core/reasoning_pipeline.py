@@ -1,5 +1,5 @@
 from core.signal_event import SignalEvent
-from reasoning.interface import ReasoningContext
+from core.reasoning_interface import ReasoningContext
 
 
 class ReasoningPipeline:

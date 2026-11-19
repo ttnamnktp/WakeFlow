@@ -1,7 +1,10 @@
+"""
+This is used for mock testing
+"""
 from dataclasses import dataclass
 
 from core.signal_event import SignalEvent
-from reasoning.interface import ReasoningContext
+from core.reasoning_interface import ReasoningContext
 
 
 @dataclass(frozen=True)

@@ -17,8 +17,8 @@ from core.feature_store import TemporalFeatureStore
 from core.module_registry import configured_modules
 from core.pipeline import FeaturePipeline
 from core.video_source import VideoSource
-from reasoning.registry import configured_reasoners
-from reasoning.pipeline import ReasoningPipeline
+from core.reasoning_registry import configured_reasoners
+from core.reasoning_pipeline import ReasoningPipeline
 
 
 def run_pipeline(args, cfg: dict, source) -> None:

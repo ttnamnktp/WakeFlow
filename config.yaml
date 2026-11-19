@@ -5,7 +5,7 @@ scheduling:
   tsm_target_fps: 8  # inherited from original standalone Online TSM demo
 recognition:
   tsm_dir: modules/recognition/backbones  # override with --tsm-dir
-  checkpoint: checkpoints/online_tsm_exercise_best.pt  # override with --checkpoint
+  checkpoint: checkpoints/recognition/online_tsm/mobilenet_v2/best.pt  # override with --checkpoint
   classes: [Squat, Push-up]
   warmup_frames: 16   # inherited display behavior; not architecture
   logit_avg_window: 8  # inherited optional smoothing; NOT temporal cache
@@ -74,12 +74,12 @@ feature_pipeline:
 reasoning_pipeline:
   modules:
     - name: darkness_counter
-      class: reasoning.darkness_counter:DarknessCounter
+      class: reasoning.darkness_counter.darkness_counter:DarknessCounter
       enabled: true
       params:
         input_topic: image.pixel_mean
         output_topic: decision.darkness
-        threshold: 40.0   # demo heuristic, not calibrated
+        threshold: 80.0   # demo heuristic, not calibrated
         min_dark_s: 3.0   # seconds measured using frame timestamps
 
 # Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
@@ -124,10 +124,12 @@ consumers:
 
         - topic: decision.darkness
           field: dark_elapsed_s
-          label: Dark duration
+          label: Dark duration (s)
           precision: 1
           max_age_s: 1.0
+
     enabled: true
+
   - name: flow_preview
     class: app.consumers.flow_preview:FlowPreviewConsumer
     display_only: true

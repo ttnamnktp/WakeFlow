@@ -133,6 +133,10 @@ class FeatureStreamTests(unittest.TestCase):
 
             cfg = yaml.safe_load((ROOT / 'config.yaml').read_text())
             cfg['logging']['run_root'] = str(tmp / 'runs')
+            # This older test explicitly exercises the original two feature
+            # modules + pose; disable the new demo plugin in this fixture.
+            cfg['feature_pipeline']['modules'] = [m for m in cfg['feature_pipeline']['modules']
+                                                   if m['name'] != 'pixel_mean']
             cfg['feature_pipeline']['modules'].append({
                 'name': 'pose_mock',
                 'class': 'examples.pose_mock:PoseMock',

@@ -70,6 +70,18 @@ feature_pipeline:
       target_fps: null
       enabled: true
 
+# Stage 3: independent modules consume Stage-2 events and publish decisions.
+reasoning_pipeline:
+  modules:
+    - name: darkness_counter
+      class: reasoning.darkness_counter:DarknessCounter
+      enabled: true
+      params:
+        input_topic: image.pixel_mean
+        output_topic: decision.darkness
+        threshold: 40.0   # demo heuristic, not calibrated
+        min_dark_s: 3.0   # seconds measured using frame timestamps
+
 # Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
 # Built-in consumers retain the original CSV formats and OpenCV windows.
 consumers:
@@ -96,6 +108,25 @@ consumers:
       mirror_preview: display.mirror_preview
       warmup_frames: recognition.warmup_frames
       classes: recognition.classes
+      
+    params:
+      extra_fields:
+        - topic: image.pixel_mean
+          field: mean_value
+          label: Pixel mean
+          precision: 1
+          max_age_s: 1.0
+
+        - topic: decision.darkness
+          field: dark_count
+          label: Dark count
+          max_age_s: 1.0
+
+        - topic: decision.darkness
+          field: dark_elapsed_s
+          label: Dark duration
+          precision: 1
+          max_age_s: 1.0
     enabled: true
   - name: flow_preview
     class: app.consumers.flow_preview:FlowPreviewConsumer

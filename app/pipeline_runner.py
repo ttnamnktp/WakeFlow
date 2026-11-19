@@ -17,6 +17,8 @@ from core.feature_store import TemporalFeatureStore
 from core.module_registry import configured_modules
 from core.pipeline import FeaturePipeline
 from core.video_source import VideoSource
+from reasoning.registry import configured_reasoners
+from reasoning.pipeline import ReasoningPipeline
 
 
 def run_pipeline(args, cfg: dict, source) -> None:
@@ -31,6 +33,12 @@ def run_pipeline(args, cfg: dict, source) -> None:
         ),
     )
     enabled_modules = {r.name for r in registered}
+    reasoners = configured_reasoners(cfg)
+
+    reasoning = ReasoningPipeline(
+        modules=reasoners,
+        store=engine.store,
+    )
     run_dir = Path(cfg['logging']['run_root']) / (
         'run_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -71,7 +79,17 @@ def run_pipeline(args, cfg: dict, source) -> None:
                 packet = video.read()
                 if packet is None:
                     break
-                events = engine.process_frame(packet)
+                # Stage 2: Feature Extraction
+                feature_events = engine.process_frame(packet)
+
+                # Stage 3: Temporal Reasoning
+                reasoning_events = reasoning.process_frame(
+                    packet,
+                    feature_events,
+                )
+
+                # All events are now available to Stage 4
+                events = feature_events + reasoning_events
                 context = FrameContext(
                     packet=packet, events=events, store=engine.store,
                     module_calls=dict(engine.counts),
@@ -94,6 +112,10 @@ def run_pipeline(args, cfg: dict, source) -> None:
     finally:
         for _, consumer in reversed(consumers):
             close = getattr(consumer, 'close', None)
+            if callable(close):
+                close()
+        for _, reasoner in reversed(reasoners):
+            close = getattr(reasoner, "close", None)
             if callable(close):
                 close()
         if not args.no_display:

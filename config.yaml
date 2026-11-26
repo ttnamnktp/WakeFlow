@@ -69,6 +69,12 @@ feature_pipeline:
       class: modules.image_stats.pixel_mean:PixelMeanModule
       target_fps: null
       enabled: true
+    - name: pose
+      class: modules.pose.mediapipe_adapter:MediaPipePoseAdapter
+      params:
+        model_path: checkpoints/pose/pose_landmarker_full.task
+      target_fps: null
+      enabled: false  # Enable with a MediaPipe build compatible with your OS.
 
 # Stage 3: independent modules consume Stage-2 events and publish decisions.
 reasoning_pipeline:
@@ -141,3 +147,12 @@ consumers:
       arrow_scale: flow_visualization.arrow_scale
       arrow_threshold: flow_visualization.arrow_threshold
     enabled: true
+  - name: pose_preview
+    class: app.consumers.pose_preview:PosePreviewConsumer
+    display_only: true
+    requires_modules: [pose]
+    params:
+      mirror_preview: false
+      visibility: 0.55
+      max_age_s: 0.5
+    enabled: false # Enable with a MediaPipe build compatible with your OS.

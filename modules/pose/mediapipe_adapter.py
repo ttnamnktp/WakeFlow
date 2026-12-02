@@ -70,27 +70,27 @@ class MediaPipePoseAdapter:
         )
         self.detector = vision.PoseLandmarker.create_from_options(options)
         self.last_timestamp_ms = -1
-        self.extractor = FeatureExtractor(
-            "squat",
-            smoothing=0.4,
-            visibility=0.55,
-        )
-        project_root = Path(__file__).resolve().parents[2]
-        reference_path = project_root / "assets/reference/squat_features.json"
+        # self.extractor = FeatureExtractor(
+        #     "squat",
+        #     smoothing=0.4,
+        #     visibility=0.55,
+        # )
+        # project_root = Path(__file__).resolve().parents[2]
+        # reference_path = project_root / "assets/reference/squat_features.json"
 
-        reference_features = load_reference_features(
-            project_root / "assets/reference/squat.mp4",
-            model_path=project_root / "checkpoints/pose/pose_landmarker_full.task",
-            exercise="squat",
-            start_s=0.0,
-            end_s=None,
-        )
+        # reference_features = load_reference_features(
+        #     project_root / "assets/reference/squat.mp4",
+        #     model_path=project_root / "checkpoints/pose/pose_landmarker_full.task",
+        #     exercise="squat",
+        #     start_s=0.0,
+        #     end_s=None,
+        # )
 
-        self.counter = EvaluatedCounter(
-            exercise="squat",
-            reference_features=reference_features,
-            evaluator=evaluate_attempt,
-        )
+        # self.counter = EvaluatedCounter(
+        #     exercise="squat",
+        #     reference_features=reference_features,
+        #     evaluator=evaluate_attempt,
+        # )
 
     def process(self, frame: FramePacket):
         # The pipeline timestamps are in seconds.
@@ -126,46 +126,54 @@ class MediaPipePoseAdapter:
             height=height,
         )
 
-        features = self.extractor.extract(
-            observation,
-            timestamp_s=frame.timestamp_s,
-        )
+        # features = self.extractor.extract(
+        #     observation,
+        #     timestamp_s=frame.timestamp_s,
+        # )
 
-        previous_attempts = self.counter.attempts
+        # previous_attempts = self.counter.attempts
 
-        self.counter.update(
-            features,
-            timestamp_s=frame.timestamp_s,
-        )
+        # self.counter.update(
+        #     features,
+        #     timestamp_s=frame.timestamp_s,
+        # )
 
-        if frame.frame_id % 30 == 0:
-            print(self.counter.diagnostics(features))
+        # if frame.frame_id % 30 == 0:
+        #     print(self.counter.diagnostics(features))
 
-        if self.counter.attempts != previous_attempts:
-            print(self.counter.last_evaluation)
+        # if self.counter.attempts != previous_attempts:
+        #     print(self.counter.last_evaluation)
 
+        # return [
+        #     SignalEvent(
+        #         topic="pose.observation",
+        #         frame_id=frame.frame_id,
+        #         timestamp_s=frame.timestamp_s,
+        #         payload=observation,
+        #     ),
+        #     SignalEvent(
+        #         topic="pose.exercise",
+        #         frame_id=frame.frame_id,
+        #         timestamp_s=frame.timestamp_s,
+        #         payload={
+        #             "exercise": self.counter.exercise,
+        #             "phase": self.counter.phase,
+        #             "features": features,
+        #             "count": self.counter.count,
+        #             "completed_reps": self.counter.completed_reps,
+        #             "attempts": self.counter.attempts,
+        #             "last_evaluation": self.counter.last_evaluation,
+        #             "tracking_issue": self.extractor.last_issue,
+        #         },
+        #     ),
+        # ]
         return [
             SignalEvent(
                 topic="pose.observation",
                 frame_id=frame.frame_id,
                 timestamp_s=frame.timestamp_s,
                 payload=observation,
-            ),
-            SignalEvent(
-                topic="pose.exercise",
-                frame_id=frame.frame_id,
-                timestamp_s=frame.timestamp_s,
-                payload={
-                    "exercise": self.counter.exercise,
-                    "phase": self.counter.phase,
-                    "features": features,
-                    "count": self.counter.count,
-                    "completed_reps": self.counter.completed_reps,
-                    "attempts": self.counter.attempts,
-                    "last_evaluation": self.counter.last_evaluation,
-                    "tracking_issue": self.extractor.last_issue,
-                },
-            ),
+            )
         ]
     def close(self):
         self.detector.close()

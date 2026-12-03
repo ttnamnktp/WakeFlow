@@ -1,0 +1,4 @@
+# Use the OpenCV GUI package on your laptop. Do not install both OpenCV variants.
+numpy
+opencv-python
+PyYAML

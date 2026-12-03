@@ -72,7 +72,7 @@ def run_pipeline(args, cfg: dict, source) -> None:
         print('Enabled feature modules:', sorted(enabled_modules))
         print('Enabled consumers:', metadata['consumers'])
         if not args.no_display:
-            print('Q=quit, R=reset tracking reference (if supported)')
+            print('Q=quit, R=reset tracking reference, C=calibrate directional flow (stand still)')
 
         with VideoSource(source) as video:
             while True:
@@ -101,6 +101,10 @@ def run_pipeline(args, cfg: dict, source) -> None:
                     key = cv2.waitKey(1) & 0xFF
                     if key == ord('q'):
                         break
+                    if key in (ord('c'), ord('C')):
+                        handled = engine.send_command('calibrate_directional')
+                        if handled:
+                            print('Directional calibration requested:', handled)
                     if key == ord('r'):
                         handled = engine.send_command('reset_reference')
                         if handled:

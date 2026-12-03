@@ -1,0 +1,64 @@
+# Standalone WakeFlow config: no MediaPipe, TSM, or checkpoints required.
+video:
+  source: 0
+logging:
+  run_root: experiments
+feature_pipeline:
+  store:
+    max_events_per_topic: 240
+  modules:
+    - name: directional_flow
+      class: modules.tracking.directional_flow:DirectionalFlowAdapter
+      enabled: true
+      target_fps: 15
+      params:
+        roi: [0.15, 0.05, 0.85, 0.95]
+        flow_width: 192
+        axis_degrees: 90.0
+        polarity: 1.0
+        auto_calibrate: true
+        calibration_s: 2.0
+        noise_multiplier: 1.5
+        max_calibration_noise: 0.025
+        min_pixel_speed: 0.012
+        min_coherence: 0.45
+        min_active_fraction: 0.015
+        max_gap_s: 0.45
+reasoning_pipeline:
+  modules:
+    - name: directional_counter
+      class: reasoning.directional_flow.adapter:DirectionalFlowReasoner
+      enabled: true
+      params:
+        exercise: squat
+        require_action: false
+        confidence_threshold: 0.75
+        stable_predictions: 3
+        action_max_age_s: 1.0
+        options:
+          start_speed: 0.025
+          stop_speed: 0.012
+          direction_hold_s: 0.12
+          initial_still_s: 0.30
+          finish_still_s: 0.20
+          min_excursion: 0.035
+          min_cycle_s: 0.8
+          max_cycle_s: 8.0
+          min_return_ratio: 0.65
+          max_return_ratio: 1.60
+          max_gap_s: 0.45
+          missing_tolerance_s: 0.35
+          cooldown_s: 0.30
+          smoothing_tau_s: 0.08
+consumers:
+  - name: directional_csv
+    class: app.consumers.directional_csv:DirectionalCSVConsumer
+    requires_modules: [directional_flow]
+    enabled: true
+  - name: directional_preview
+    class: app.consumers.directional_preview:DirectionalPreviewConsumer
+    requires_modules: [directional_flow]
+    enabled: true
+    display_only: true
+    params:
+      mirror_preview: false

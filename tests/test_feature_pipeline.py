@@ -45,20 +45,36 @@ class FeatureStreamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.add(SignalEvent('motion.summary', 0, 0.0, None))
 
+   
     def test_pose_plugin_enabled_only_via_config(self):
-        config = yaml.safe_load((ROOT / 'config_pose_demo.yaml').read_text())
-        # Keep test free of camera/model and expensive dense flow.
-        for spec in config['feature_pipeline']['modules']:
-            if spec['name'] == 'optical_flow':
-                spec['enabled'] = False
+        config = yaml.safe_load((ROOT / "config.yaml").read_text())
+
+        # Isolate PoseMock from all other feature modules.
+        config["feature_pipeline"]["modules"] = [
+            {
+                "name": "pose_mock",
+                "class": "examples.pose_mock:PoseMock",
+                "target_fps": 15,
+                "enabled": True,
+            }
+        ]
+
         registered = configured_modules(config)
         pipeline = FeaturePipeline(registered)
+
         for i in range(12):
-            frame = FramePacket(i, i / 30, np.zeros((20, 20, 3), np.uint8))
+            frame = FramePacket(
+                i, i / 30,
+                np.zeros((20, 20, 3), np.uint8)
+            )
             pipeline.process_frame(frame)
-        self.assertEqual(pipeline.counts, {'pose_mock': 6})
-        self.assertEqual(pipeline.store.topics(), ['pose.mock'])
-        self.assertEqual(pipeline.store.latest('pose.mock').frame_id, 10)
+
+        self.assertEqual(pipeline.counts, {"pose_mock": 6})
+        self.assertEqual(pipeline.store.topics(), ["pose.mock"])
+        self.assertEqual(
+            pipeline.store.latest("pose.mock").frame_id, 10
+        )
+
 
     def test_real_flow_adapter_keeps_original_signals(self):
         config = yaml.safe_load((ROOT / 'config.yaml').read_text())

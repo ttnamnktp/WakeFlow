@@ -78,6 +78,15 @@ def run_pipeline(args, cfg: dict, source) -> None:
             while True:
                 packet = video.read()
                 if packet is None:
+                    if not video.is_camera and not args.no_display:
+                        print("Video ended. Press Q to close.")
+
+                        # Keep all OpenCV windows open at the last frame
+                        while True:
+                            key = cv2.waitKey(100) & 0xFF
+                            if key == ord("q") or key == 27:
+                                break
+
                     break
                 # Stage 2: Feature Extraction
                 feature_events = engine.process_frame(packet)

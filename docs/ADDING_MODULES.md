@@ -202,7 +202,7 @@ class DarknessCounter:
 reasoning_pipeline:
   modules:
     - name: darkness_counter
-      class: reasoning.darkness_counter.darkness_counter:DarknessCounter
+      class: reasoning.darkness_counterdarkness_counter:DarknessCounter
       enabled: true
       params:
         input_topic: image.pixel_mean

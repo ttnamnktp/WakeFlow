@@ -69,6 +69,16 @@ feature_pipeline:
       class: modules.image_stats.pixel_mean:PixelMeanModule
       target_fps: null
       enabled: true
+    - name: differential_flow
+      class: modules.tracking.differential_flow_adapter:DifferentialFlowAdapter
+      enabled: true
+      target_fps: 10
+      params:
+        flow_width: 96
+        flow_height: 72
+        map_width: 80
+        map_height: 60
+        gaussian_sigma: 2.0
 
 # Stage 3: independent modules consume Stage-2 events and publish decisions.
 reasoning_pipeline:
@@ -81,6 +91,26 @@ reasoning_pipeline:
         output_topic: decision.darkness
         threshold: 80.0   # demo heuristic, not calibrated
         min_dark_s: 3.0   # seconds measured using frame timestamps
+    - name: wavelet_counter
+      class: reasoning.wavelet_counter:WaveletCounter
+      enabled: true
+      params:
+        input_topic: flow.differential
+        output_topic: count.wavelet
+        window_s: 12.0
+        min_history_s: 5.0
+        update_every_s: 0.5
+        eval_lag_s: 2.0
+        min_hz: 0.1
+        max_hz: 1.5
+        num_freqs: 20
+        min_coverage: 0.70
+        bootstrap_from_start: false
+        # Experimental WakeFlow validation gate (NOT in Runia paper).
+        min_motion_rms: 0.10
+        min_spectral_concentration: 0.16
+        min_frequency_consistency: 0.60
+        max_integration_gap_s: 1.5
 
 # Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
 # Built-in consumers retain the original CSV formats and OpenCV windows.
@@ -111,22 +141,63 @@ consumers:
       
     params:
       extra_fields:
-        - topic: image.pixel_mean
-          field: mean_value
-          label: Pixel mean
-          precision: 1
-          max_age_s: 1.0
+        # - topic: image.pixel_mean
+        #   field: mean_value
+        #   label: Pixel mean
+        #   precision: 1
+        #   max_age_s: 1.0
 
-        - topic: decision.darkness
-          field: dark_count
-          label: Dark count
-          max_age_s: 1.0
+        # - topic: decision.darkness
+        #   field: dark_count
+        #   label: Dark count
+        #   max_age_s: 1.0
 
-        - topic: decision.darkness
-          field: dark_elapsed_s
-          label: Dark duration (s)
-          precision: 1
-          max_age_s: 1.0
+        # - topic: decision.darkness
+        #   field: dark_elapsed_s
+        #   label: Dark duration (s)
+        #   precision: 1
+        #   max_age_s: 1.0
+
+        - topic: count.wavelet
+          field: frequency_hz
+          label: Wavelet Frequency (Hz)
+          precision: 3
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: cycle_count_estimate
+          label: Estimated Cycles
+          precision: 2
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: selected_pixels
+          label: Active Pixels
+          precision: 0
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: motion_rms
+          label: Motion RMS
+          precision: 4
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: spectral_concentration
+          label: Spectral concentration
+          precision: 3
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: frequency_consistency
+          label: Frequency consistency
+          precision: 3
+          max_age_s: 3.0
+
+        - topic: count.wavelet
+          field: periodic_gate_passed
+          label: Periodic gate passed
+          max_age_s: 3.0
 
     enabled: true
 

@@ -1,0 +1,234 @@
+--- a/modules/tracking/differential_flow_adapter.py
++++ b/modules/tracking/differential_flow_adapter.py
+@@ -1,10 +1,17 @@
+ 
+ """Layer 2: Six differential motion maps, inspired by Runia et al. (2019)."""
++
++from dataclasses import dataclass
+ 
+ import cv2
+ import numpy as np
+ 
+ from core.signal_event import SignalEvent
++
++
++@dataclass(frozen=True)
++class DifferentialFlowOutput:
++    maps: np.ndarray  # (6, H, W)
+ 
+ 
+ class DifferentialFlowAdapter:
+@@ -91,6 +98,6 @@
+                 topic="flow.differential",
+                 frame_id=frame.frame_id,
+                 timestamp_s=frame.timestamp_s,
+-                payload={"maps": maps},
++                payload=DifferentialFlowOutput(maps=maps),
+             )
+         ]
+--- a/reasoning/wavelet_counter.py
++++ b/reasoning/wavelet_counter.py
+@@ -26,6 +26,7 @@
+     motion_rms: Optional[float]
+     spectral_concentration: Optional[float]
+     frequency_consistency: Optional[float]
++    periodic_gate_passed: bool
+ 
+ class WaveletCounter:
+     def __init__(
+@@ -41,6 +42,10 @@
+         num_freqs=20,
+         min_coverage=0.70,
+         bootstrap_from_start=True,
++        min_motion_rms=0.10,
++        min_spectral_concentration=0.16,
++        min_frequency_consistency=0.60,
++        max_integration_gap_s=1.5,
+     ):
+         self.input_topic = input_topic
+         self.output_topic = output_topic
+@@ -55,6 +60,16 @@
+         )
+         self.min_coverage = float(min_coverage)
+         self.bootstrap_from_start = bool(bootstrap_from_start)
++        self.min_motion_rms = float(min_motion_rms)
++        self.min_spectral_concentration = float(min_spectral_concentration)
++        self.min_frequency_consistency = float(min_frequency_consistency)
++        self.max_integration_gap_s = float(max_integration_gap_s)
++        if self.min_motion_rms < 0 or self.max_integration_gap_s <= 0:
++            raise ValueError("Invalid motion/integration thresholds")
++        if not (0 <= self.min_spectral_concentration <= 1):
++            raise ValueError("Spectral concentration threshold must be in [0, 1]")
++        if not (0 <= self.min_frequency_consistency <= 1):
++            raise ValueError("Frequency consistency threshold must be in [0, 1]")
+ 
+         # Bounded temporal history: (timestamp, six maps)
+         self.buffer = deque()
+@@ -78,7 +93,7 @@
+         for event in incoming:
+             t = float(event.timestamp_s)
+             maps = np.asarray(
+-                event.payload["maps"], dtype=np.float32
++                event.payload.maps, dtype=np.float32
+             )
+ 
+             if maps.ndim != 3 or maps.shape[0] != 6:
+@@ -137,6 +152,7 @@
+             ),
+             "spectral_concentration": None,
+             "frequency_consistency": None,
++            "periodic_gate_passed": False,
+         }
+ 
+         # 4. Wavelet frequency estimation
+@@ -154,22 +170,28 @@
+                     consistency,
+                 ) = measurement
+ 
+-                # 5. Integrate instantaneous frequency
+-                if self.last_eval_s is None:
+-                    if self.bootstrap_from_start:
+-                        # Initial approximation for trimmed periodic clips.
+-                        self.cumulative_cycles = (
+-                            max(0.0, measured_at - self.start_s) * f
+-                        )
++                # 5. Experimental WakeFlow gate, not a part of Runia.
++                # Evaluate frequency even when the gate fails, for diagnostics.
++                reliable = (
++                    motion_rms is not None
++                    and np.isfinite(motion_rms)
++                    and motion_rms >= self.min_motion_rms
++                    and concentration >= self.min_spectral_concentration
++                    and consistency >= self.min_frequency_consistency
++                )
++                if reliable:
++                    if self.last_eval_s is not None:
++                        gap = measured_at - self.last_eval_s
++                        if 0 < gap <= self.max_integration_gap_s:
++                            self.cumulative_cycles += (
++                                gap * (f + self.last_frequency) / 2
++                            )
++                    # No backward bootstrap and no integration after a gap.
++                    self.last_eval_s = measured_at
++                    self.last_frequency = f
+                 else:
+-                    dt = measured_at - self.last_eval_s
+-                    if dt > 0:
+-                        self.cumulative_cycles += (
+-                            dt * (f + self.last_frequency) / 2
+-                        )
+-
+-                self.last_eval_s = measured_at
+-                self.last_frequency = f
++                    self.last_eval_s = None
++                    self.last_frequency = None
+ 
+                 result.update({
+                     "status": "estimated",
+@@ -179,6 +201,7 @@
+                     ),
+                     "evaluated_at_s": round(measured_at, 3),
+                     "selected_pixels": selected,
++                    "periodic_gate_passed": bool(reliable),
+                     "spectral_concentration": round(
+                         concentration, 5
+                     ),
+--- a/config.yaml
++++ b/config.yaml
+@@ -106,6 +106,11 @@
+         num_freqs: 20
+         min_coverage: 0.70
+         bootstrap_from_start: false
++        # Experimental WakeFlow validation gate (NOT in Runia paper).
++        min_motion_rms: 0.10
++        min_spectral_concentration: 0.16
++        min_frequency_consistency: 0.60
++        max_integration_gap_s: 1.5
+ 
+ # Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
+ # Built-in consumers retain the original CSV formats and OpenCV windows.
+@@ -189,6 +194,11 @@
+           precision: 3
+           max_age_s: 3.0
+ 
++        - topic: count.wavelet
++          field: periodic_gate_passed
++          label: Periodic gate passed
++          max_age_s: 3.0
++
+     enabled: true
+ 
+   - name: flow_preview
+--- a/tests/test_wavelet_counter.py
++++ b/tests/test_wavelet_counter.py
+@@ -5,6 +5,7 @@
+ 
+ from core.signal_event import SignalEvent
+ from reasoning.wavelet_counter import WaveletCounter
++from modules.tracking.differential_flow_adapter import DifferentialFlowOutput
+ 
+ 
+ def test_wavelet_recovers_frequency():
+@@ -32,7 +33,7 @@
+             topic="flow.differential",
+             frame_id=i,
+             timestamp_s=t,
+-            payload={"maps": maps},
++            payload=DifferentialFlowOutput(maps=maps),
+         )
+ 
+         context = SimpleNamespace(
+--- /dev/null
++++ b/tests/test_wavelet_gate.py
+@@ -0,0 +1,51 @@
++"""Regression tests for WaveletCounter rejecting nonperiodic motion."""
++import unittest
++from types import SimpleNamespace
++
++import numpy as np
++
++from core.signal_event import SignalEvent
++from modules.tracking.differential_flow_adapter import DifferentialFlowOutput
++from reasoning.wavelet_counter import WaveletCounter
++
++
++class WaveletGateTests(unittest.TestCase):
++    def run_signal(self, mode):
++        counter = WaveletCounter(bootstrap_from_start=False)
++        rng = np.random.default_rng(2)
++        outputs = []
++        for i in range(180):
++            t = i / 10.0
++            maps = np.zeros((6, 12, 16), dtype=np.float32)
++            if mode == 'periodic':
++                maps[0, 3:9, 4:12] = np.sin(2 * np.pi * .6 * t)
++            elif mode == 'noise':
++                maps[0, 3:9, 4:12] = rng.normal(0, 1, (6, 8))
++            event = SignalEvent(
++                topic='flow.differential',
++                frame_id=i,
++                timestamp_s=t,
++                payload=DifferentialFlowOutput(maps=maps),
++            )
++            outputs += counter.process(SimpleNamespace(feature_events=[event]))
++        return counter, outputs
++
++    def test_still_does_not_count(self):
++        counter, outputs = self.run_signal('still')
++        self.assertEqual(counter.cumulative_cycles, 0.0)
++        self.assertFalse(any(e.payload.periodic_gate_passed for e in outputs))
++
++    def test_random_motion_does_not_count(self):
++        counter, outputs = self.run_signal('noise')
++        self.assertTrue(any(e.payload.status == 'estimated' for e in outputs))
++        self.assertEqual(counter.cumulative_cycles, 0.0)
++        self.assertFalse(any(e.payload.periodic_gate_passed for e in outputs))
++
++    def test_periodic_motion_does_count(self):
++        counter, outputs = self.run_signal('periodic')
++        self.assertTrue(any(e.payload.periodic_gate_passed for e in outputs))
++        self.assertGreater(counter.cumulative_cycles, 3)
++
++
++if __name__ == '__main__':
++    unittest.main()

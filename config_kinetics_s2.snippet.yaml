@@ -1,0 +1,25 @@
+# APPEND this entry to your EXISTING feature_pipeline.modules list.
+# Do not create a second feature_pipeline: block.
+# To replace the old classifier, set the original tsm entry enabled: false.
+# Keep both enabled for comparison, but expect significantly higher latency.
+- name: kinetics_s2
+  class: modules.recognition.kinetics_s2.adapter:KineticsS2Adapter
+  enabled: true
+  target_fps: 8
+  params:
+    checkpoint: checkpoints/recognition/kinetics_s2/best.pt
+    detector_weights: checkpoints/recognition/kinetics_s2/yolo11s.pt
+  segmentation_weights: checkpoints/recognition/kinetics_s2/yolo11n-seg.pt
+    device: auto
+    detector_device: cpu
+    hop_frames: 4
+    imgsz: 640
+    detector_conf: 0.15
+    segmentation_conf: 0.15
+    roi_margin: 0.15
+    min_area_ratio: 0.035
+    min_side_ratio: 0.08
+    min_selected_ratio: 0.50
+    detector_batch: 4
+    segmentation_batch: 2
+    topic: action.kinetics_s2

@@ -70,6 +70,7 @@ checkpoints/
 weights/
 datasets/
 data/raw/
+data/
 outputs/
 runs/
 wandb/

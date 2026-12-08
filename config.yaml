@@ -1,24 +1,30 @@
-# Stage 3: core + independent TSM and Farneback modules.
+# WakeFlow — Kinetics E5/S2 inference with YOLO segmentation + Fixed ROI.
+# Standalone alternative to config.yaml; run with:
+#   python main.py --config config_kinetics_s2.yaml --source data/videos/squat_4.mp4
+# Keep the original config.yaml unchanged.
+
 video:
   source: 0
+
 scheduling:
-  tsm_target_fps: 8  # inherited from original standalone Online TSM demo
+  tsm_target_fps: 8  # legacy TSM; not used while tsm is disabled
+
+# Legacy recognizer settings are kept for compatibility with the current
+# MainPreviewConsumer configuration. The legacy TSM feature is disabled below.
 recognition:
-  tsm_dir: modules/recognition/backbones  # override with --tsm-dir
-  checkpoint: checkpoints/recognition/online_tsm/mobilenet_v2/best.pt  # override with --checkpoint
+  tsm_dir: modules/recognition/backbones
+  checkpoint: checkpoints/recognition/online_tsm/mobilenet_v2/best.pt
   classes: [Squat, Push-up]
-  warmup_frames: 16   # inherited display behavior; not architecture
-  logit_avg_window: 8  # inherited optional smoothing; NOT temporal cache
+  warmup_frames: 16
+  logit_avg_window: 8
   device: auto
 
-# Inherited FROM test_flow_E.py: flow resolution, corner and Farneback settings.
 tracking:
-  size_wh: [320, 240] # pixels. All tracked coordinates and E(t) use these units.
+  size_wh: [320, 240]
   max_points: 100
   quality_level: 0.01
   min_distance: 6
   block_size: 5
-  # NEW optional tracking-epoch management, not rep detection.
   min_points: 10
   min_valid_fraction: 0.20
   auto_reinitialize: true
@@ -33,38 +39,70 @@ tracking:
 
 logging:
   run_root: experiments
-  log_tracks: true # Can grow large in extended webcam runs; set false if needed.
+  log_tracks: true
   save_fields: true
-  field_save_every: 10  # inherited from flow experiment; count flow-ready frames
-  field_downsample: 4  # inherited spatial decimation; vector magnitude unchanged
+  field_save_every: 10
+  field_downsample: 4
 
 display:
-  mirror_preview: false  # mirror preview only; never feed mirrored frames to modules
+  mirror_preview: false
+
 flow_visualization:
   history: 240
   grid_step: 12
-  arrow_scale: 6.0 # visualization only
-  arrow_threshold: 0.25 # visualization only; px / processed frame
+  arrow_scale: 6.0
+  arrow_threshold: 0.25
 
-# Opt-in Unified Feature Stream. Use: python main.py --mode pipeline
-# 'target_fps_from' keeps the EXISTING TSM 8 FPS setting as the single source.
-# New plugins need only their own class and one config entry here.
 feature_pipeline:
   store:
     max_events_per_topic: 240
     max_events_by_topic:
-      flow.observation: 2  # dense HxWx2 arrays: keep very short history
+      flow.observation: 2
+
   modules:
+    # Original 2-class Jester TSM is deliberately disabled.
     - name: tsm
       class: modules.recognition.tsm_adapter:TSMAdapter
       config_section: recognition
       target_fps_from: scheduling.tsm_target_fps
+      enabled: false
+
+    # New 3-class Kinetics E5/S2: person segmentation + fixed window ROI.
+    # Module samples ~8 FPS, buffers 16 sampled frames, emits every 4 samples.
+    - name: kinetics_s2
+      class: modules.recognition.kinetics_s2.adapter:KineticsS2Adapter
       enabled: true # Enable with a MediaPipe build compatible with your OS.
+      target_fps: 8
+      params:
+        checkpoint: checkpoints/recognition/kinetics_s2/best.pt
+        detector_weights: checkpoints/recognition/kinetics_s2/yolo11s.pt
+        segmentation_weights: checkpoints/recognition/kinetics_s2/yolo11n-seg.pt
+        device: auto
+        detector_device: mps
+        hop_frames: 4
+        persistent_tsm_cache: true
+        imgsz: 640
+        detector_conf: 0.15
+        segmentation_conf: 0.15
+        roi_margin: 0.15
+        min_area_ratio: 0.035
+        min_side_ratio: 0.08
+        min_selected_ratio: 0.50
+        detector_batch: 4
+        segmentation_batch: 2
+        roi_from_segmentation: true
+        persistent_tsm_cache: true
+        hop_frames: 2
+        topic: action.kinetics_s2
+
+    # Preserved independent feature module. Disable for a classifier-only speed test.
     - name: optical_flow
       class: modules.tracking.optical_flow_adapter:OpticalFlowAdapter
       config_section: tracking
-      target_fps: null  # every input frame (original behavior)
-      enabled: true
+      target_fps: null
+      enabled: false
+
+    # Demo feature, off for the first E5/S2 integration test.
     - name: pixel_mean
       class: modules.image_stats.pixel_mean:PixelMeanModule
       target_fps: null
@@ -76,7 +114,6 @@ feature_pipeline:
       target_fps: null
       enabled: true  # Enable with a MediaPipe build compatible with your OS.
 
-# Stage 3: independent modules consume Stage-2 events and publish decisions.
 reasoning_pipeline:
   modules:
     - name: exercise_router
@@ -112,23 +149,24 @@ reasoning_pipeline:
     #         path: assets/reference/squat.mp4
     - name: darkness_counter
       class: reasoning.darkness_counter.darkness_counter:DarknessCounter
-      enabled: true
+      enabled: false
       params:
         input_topic: image.pixel_mean
         output_topic: decision.darkness
-        threshold: 80.0   # demo heuristic, not calibrated
-        min_dark_s: 3.0   # seconds measured using frame timestamps
+        threshold: 80.0
+        min_dark_s: 3.0
 
-# Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
-# Built-in consumers retain the original CSV formats and OpenCV windows.
 consumers:
   - name: event_index
     class: app.consumers.event_index:EventIndexConsumer
     enabled: true
+
+  # Old CSV consumer expects the old action.tsm payload.
   - name: tsm_csv
     class: app.consumers.tsm_csv:TSMCSVConsumer
     requires_modules: [tsm]
-    enabled: true
+    enabled: false
+
   - name: motion_csv
     class: app.consumers.motion_csv:MotionCSVConsumer
     requires_modules: [optical_flow]
@@ -138,34 +176,35 @@ consumers:
       field_save_every: logging.field_save_every
       field_downsample: logging.field_downsample
     enabled: true
+
   - name: main_preview
     class: app.consumers.main_preview:MainPreviewConsumer
     display_only: true
+    enabled: true
     params_from:
       mirror_preview: display.mirror_preview
       warmup_frames: recognition.warmup_frames
       classes: recognition.classes
-      
+    # The legacy main preview may still say "TSM off"; that refers only to the
+    # disabled OLD action.tsm module. E5/S2 output is shown via extra_fields.
+    # Do NOT change action_topic to action.kinetics_s2: its payload differs from
+    # the old TSM payload and the legacy specialized preview expects .ready.
     params:
       extra_fields:
-        - topic: image.pixel_mean
-          field: mean_value
-          label: Pixel mean
-          precision: 1
-          max_age_s: 1.0
-
-        - topic: decision.darkness
-          field: dark_count
-          label: Dark count
-          max_age_s: 1.0
-
-        - topic: decision.darkness
-          field: dark_elapsed_s
-          label: Dark duration (s)
-          precision: 1
-          max_age_s: 1.0
-
-    enabled: true
+        - topic: action.kinetics_s2
+          field: predicted_class
+          label: E5-S2 action
+          max_age_s: 3.0
+        - topic: action.kinetics_s2
+          field: confidence
+          label: Confidence
+          precision: 3
+          max_age_s: 3.0
+        - topic: action.kinetics_s2
+          field: inference_ms
+          label: E5-S2 inference (ms)
+          precision: 0
+          max_age_s: 3.0
 
   - name: flow_preview
     class: app.consumers.flow_preview:FlowPreviewConsumer

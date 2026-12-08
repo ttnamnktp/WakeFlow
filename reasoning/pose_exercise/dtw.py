@@ -33,7 +33,7 @@ def resample(sequence, points=32):
     return result
 
 
-def dtw_distance(a, b, band=None):
+def dtw_distance(a, b, band=None, weights=None):
     """Mean local distance along a minimum cumulative-cost banded DTW path.
 
     Tie priority matches JavaScript: diagonal, vertical, horizontal.
@@ -56,7 +56,15 @@ def dtw_distance(a, b, band=None):
                 if costs[candidate[0]][candidate[1]] < costs[previous[0]][previous[1]]:
                     previous = candidate
             row, column = previous
-            costs[i][j] = distance(a[i - 1], b[j - 1]) + costs[row][column]
+            if weights is None:
+                local_cost = distance(a[i - 1], b[j - 1])
+            else:
+                local_cost = sqrt(sum(
+                    weight * (left - right) ** 2
+                    for weight, left, right in zip(weights, a[i - 1], b[j - 1])
+                ))
+
+            costs[i][j] = local_cost + costs[row][column]
             lengths[i][j] = lengths[row][column] + 1
     return costs[-1][-1] / (lengths[-1][-1] or 1)
 

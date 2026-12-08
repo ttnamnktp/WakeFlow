@@ -134,3 +134,46 @@ class FeatureExtractor:
     def reset(self):
         self.previous = None
         self.previous_at = None
+
+
+def draw_squat_debug(frame, observation, diagnostics, label):
+    """Overlay the contributing sides and the raw and smoothed 3D angles."""
+    import cv2
+
+    output = frame.copy()
+    height, width = output.shape[:2]
+    landmarks = observation.landmarks
+    sides = diagnostics.get("sides", "").split("+")
+
+    for side, color in (("left", (0, 220, 0)), ("right", (0, 160, 255))):
+        if side not in sides:
+            continue
+        indices = [SIDES[side][name] for name in ("shoulder", "hip", "knee", "ankle")]
+        if max(indices) >= len(landmarks):
+            continue
+        points = []
+        for index in indices:
+            point = landmarks[index]
+            if not all(isfinite(value) for value in (point.x, point.y)):
+                break
+            points.append((round(point.x * width), round(point.y * height)))
+        if len(points) != len(indices):
+            continue
+        for pixel in points:
+            cv2.circle(output, pixel, 5, color, -1)
+        for first, second in zip(points, points[1:]):
+            cv2.line(output, first, second, color, 3)
+
+    lines = [f"{label} | sides: {diagnostics.get('sides', '-')}"]
+    for key, name in (("raw_degrees", "Raw 3D"), ("degrees", "Smoothed 3D")):
+        angles = diagnostics.get(key)
+        if angles is not None:
+            knee, hip, torso = angles
+            lines.append(f"{name}: knee={knee:.1f} hip={hip:.1f} torso={torso:.1f}")
+    for index, text in enumerate(lines):
+        origin = (12, 26 + index * 24)
+        cv2.putText(output, text, origin, cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(output, text, origin, cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, (255, 255, 255), 1, cv2.LINE_AA)
+    return output

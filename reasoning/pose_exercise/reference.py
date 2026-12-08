@@ -143,6 +143,9 @@ def load_reference_features(
         num_poses=1,
     )
 
+    if exercise == "squat":
+        from modules.pose.features import draw_squat_debug
+
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         capture.release()
@@ -156,6 +159,8 @@ def load_reference_features(
     last_valid_s = start_s
     last_timestamp_ms = -1
     decoded_frames = 0
+    ref_bottom_angle = math.inf
+    ref_bottom_image = None
 
     try:
         fps = float(capture.get(cv2.CAP_PROP_FPS))
@@ -220,6 +225,13 @@ def load_reference_features(
 
                 last_valid_s = timestamp_s
 
+                if exercise == "squat" and features[0] < ref_bottom_angle:
+                    ref_bottom_angle = features[0]
+                    ref_bottom_image = draw_squat_debug(
+                        frame, observation, extractor.diagnostics,
+                        f"Reference frame {decoded_frames - 1} ({timestamp_s:.2f}s)",
+                    )
+
                 # Match the live counter's default sampling interval.
                 if (
                     last_sample_s is None
@@ -243,4 +255,11 @@ def load_reference_features(
         f"from {video_path.name}"
     )
 
-    return select_reference_cycle(features_sequence, sample_times)
+    reference = select_reference_cycle(features_sequence, sample_times)
+    if ref_bottom_image is not None:
+        debug_path = "debug_reference_bottom.jpg"
+        if not cv2.imwrite(debug_path, ref_bottom_image):
+            raise OSError(f"Could not save {debug_path}")
+        print(f"[reference] Saved {debug_path}")
+
+    return reference

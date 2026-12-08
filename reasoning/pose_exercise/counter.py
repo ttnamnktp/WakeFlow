@@ -25,7 +25,7 @@ class CounterOptions:
     missing_tolerance_s: float = 0.350
     max_duration_s: float = 8.0
     min_duration_s: float = 0.8
-    cooldown_s: float = 0.5
+    cooldown_s: float = 0.0
     departure: float = 0.06
     return_tolerance: float = 0.05
     start_tolerance: float = 0.12

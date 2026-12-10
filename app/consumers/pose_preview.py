@@ -1,7 +1,8 @@
 """OpenCV consumer for pose.observation and pose.exercise events.
 
 pose.exercise payload is a dict containing exercise, phase, features (angles/180
-or None), count, completed_reps, attempts, last_evaluation, and tracking_issue.
+or None), count, completed_reps, counts_by_exercise, attempts, last_evaluation,
+and tracking_issue.
 The displayed evaluation belongs to the last finished attempt, not a live score.
 """
 from math import isfinite
@@ -73,14 +74,21 @@ class PosePreviewConsumer:
             lines.append('Waiting for pose.exercise event')
         else:
             exercise = state['exercise']
-            lines = [f"{exercise} | State: {state['phase']}",
-                     f"Completed cycles: {state['completed_reps']} | DTW accepted: {state['count']}"]
+            lines = [f"{exercise} | State: {state['phase']}"]
+            totals = state.get('counts_by_exercise') or {exercise: state}
+            names = {'squat': 'Squat', 'pushup': 'Push-up'}
+            lines.extend(
+                f"{names.get(name, name)} {counts['completed_reps']} Completed | "
+                f"{counts['count']} Accepted"
+                for name, counts in totals.items()
+            )
             features = state.get('features')
             if features is not None:
                 labels = ('Knee', 'Hip', 'Torso tilt') if exercise == 'squat' else ('Elbow', 'Shoulder', 'Body angle')
                 lines.extend(f'{label}: {value * 180:.1f} deg' for label, value in zip(labels, features))
             else:
-                lines.append('Required joints unavailable')
+                if exercise != 'unknown':
+                    lines.append('Required joints unavailable')
                 issue = state.get('tracking_issue', '')
                 if issue:
                     lines.append(issue)

@@ -1,5 +1,6 @@
 """Route recognized exercises to pose counters and DTW evaluation."""
 
+from functools import partial
 from pathlib import Path
 
 from core.signal_event import SignalEvent
@@ -26,12 +27,14 @@ class ExerciseRouter:
         model_path,
         references,
         fixed_exercise=None,
+        action_topic="action.tsm",
         confidence_threshold=0.75,
         stable_predictions=3,
         action_max_age_s=1.0,
         pass_percent=75.0,
     ):
         self.fixed_exercise = fixed_exercise
+        self.action_topic = action_topic
         self.confidence_threshold = float(confidence_threshold)
         self.stable_predictions = int(stable_predictions)
         self.action_max_age_s = float(action_max_age_s)
@@ -71,9 +74,11 @@ class ExerciseRouter:
             self.counters[exercise] = EvaluatedCounter(
                 exercise=exercise,
                 reference_features=reference,
-                evaluator=evaluate_attempt,
+                evaluator=partial(evaluate_attempt, weights=specification.get("weights")),
                 options=CounterOptions(
                     pass_percent=pass_percent,
+                    sample_s=specification.get("sample_s", CounterOptions.sample_s),
+                    pushup_min_range=specification.get("pushup_min_range"),
                 ),
             )
 
@@ -93,11 +98,15 @@ class ExerciseRouter:
 
         exercise = None
 
-        if output.ready and output.probabilities is not None:
+        # Kinetics emits only completed predictions. Legacy TSM can emit
+        # warmup events and exposes confidence through its probabilities.
+        if getattr(output, "ready", True):
             label = (output.predicted_class or "").strip().lower()
-            confidence = max(output.probabilities)
+            confidence = getattr(output, "confidence", None)
+            if confidence is None and output.probabilities is not None:
+                confidence = max(output.probabilities, default=0.0)
 
-            if confidence >= self.confidence_threshold:
+            if confidence is not None and confidence >= self.confidence_threshold:
                 exercise = self.LABEL_MAP.get(label)
 
         if exercise not in self.counters:
@@ -110,6 +119,15 @@ class ExerciseRouter:
         else:
             self.candidate = exercise
             self.candidate_streak = 1
+
+    def reset_tracking(self):
+        """Discard routing and any partial repetition at a video boundary."""
+        self._select_exercise(None, force=True)
+        self.candidate = None
+        self.candidate_streak = 0
+        self.last_prediction_at = None
+        for counter in self.counters.values():
+            counter.last_end = float("-inf")
 
     def _requested_exercise(self, timestamp_s):
         """Return a stable and fresh exercise prediction."""
@@ -129,12 +147,12 @@ class ExerciseRouter:
 
         return self.candidate
 
-    def _select_exercise(self, requested):
+    def _select_exercise(self, requested, *, force=False):
         """Keep the current exercise locked during an active repetition."""
         if self.active_exercise is not None:
             current = self.counters[self.active_exercise]
 
-            if current.phase == "moving":
+            if current.phase == "moving" and not force:
                 return
 
         if requested == self.active_exercise:
@@ -160,7 +178,7 @@ class ExerciseRouter:
 
         # Count only new classifier outputs, not cached predictions.
         for event in context.feature_events:
-            if event.topic == "action.tsm":
+            if self.fixed_exercise is None and event.topic == self.action_topic:
                 self._read_action(event)
 
         requested = self._requested_exercise(timestamp_s)

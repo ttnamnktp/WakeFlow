@@ -30,12 +30,14 @@ class CounterOptions:
     return_tolerance: float = 0.05
     start_tolerance: float = 0.12
     stable_frames: int = 2
+    pushup_return_tolerance: float = 0.10
+    pushup_min_range: float | None = None
 
     def __post_init__(self):
         numbers = (self.pass_percent, self.sample_s, self.max_gap_s,
                    self.missing_tolerance_s, self.max_duration_s,
                    self.min_duration_s, self.cooldown_s, self.departure,
-                   self.return_tolerance, self.start_tolerance)
+                   self.return_tolerance, self.start_tolerance, self.pushup_return_tolerance)
         if not all(isfinite(value) for value in numbers):
             raise ValueError('Counter options must be finite')
         if not 0 <= self.pass_percent <= 100:
@@ -48,6 +50,10 @@ class CounterOptions:
             raise ValueError('Missing tolerance and cooldown must be nonnegative')
         if not 0 < self.departure <= 1 or not 0 <= self.return_tolerance <= 1 or not 0 <= self.start_tolerance <= 1:
             raise ValueError('Invalid normalized angle thresholds')
+        if not 0 <= self.pushup_return_tolerance <= 1:
+            raise ValueError('Invalid push-up return tolerance')
+        if self.pushup_min_range is not None and not 0 < self.pushup_min_range <= 1:
+            raise ValueError('Invalid push-up minimum range')
         if not isinstance(self.stable_frames, int) or self.stable_frames < 1:
             raise ValueError('stable_frames must be a positive integer')
 
@@ -62,6 +68,8 @@ class EvaluatedCounter:
         self.exercise = exercise
         self.evaluator = evaluator
         self.options = options if options is not None else CounterOptions()
+        self.return_tolerance = (self.options.pushup_return_tolerance if exercise == 'pushup'
+                                 else self.options.return_tolerance)
         self.count = 0
         self.completed_reps = 0
         self.attempts = 0
@@ -79,6 +87,8 @@ class EvaluatedCounter:
         self.last_valid_at = None
         self.streak = 0
         self.anchor = None
+        self.lowest_angle = None
+        self.pushup_peak_index = None
 
     def set_starting_posture(self, features):
         if not valid_feature(features):
@@ -94,7 +104,7 @@ class EvaluatedCounter:
             reference_angle_deg=self.reference[0][0] * 180,
             starting_angle_deg=start[0] * 180,
             bend_below_deg=(start[0] - self.options.departure) * 180,
-            return_above_deg=(start[0] - self.options.return_tolerance) * 180,
+            return_above_deg=(start[0] - self.return_tolerance) * 180,
             samples=len(self.buffer),
         )
 
@@ -168,6 +178,7 @@ class EvaluatedCounter:
             if self.anchor[0][0] - features[0] >= o.departure:
                 self.phase = 'moving'
                 self.buffer = [self.anchor, (features, timestamp_s)]
+                self.lowest_angle = features[0]
                 self.streak = 0
             elif features[0] >= self.anchor[0][0]:
                 self.anchor = (features, timestamp_s)
@@ -177,8 +188,54 @@ class EvaluatedCounter:
         if duration > o.max_duration_s:
             self._report('Attempt timed out before returning to the start posture.')
             return self.count
-        returned = features[0] >= self.anchor[0][0] - o.return_tolerance
+        returned = features[0] >= self.anchor[0][0] - self.return_tolerance
+        if self.exercise == 'pushup':
+            if o.pushup_min_range is not None:
+                self._update_pushup_peak(features, timestamp_s)
+                return self.count
+            self.lowest_angle = min(self.lowest_angle, features[0])
+            # A brief return at the top is enough after a clear upward motion.
+            if (
+                returned and features[0] - self.lowest_angle >= o.departure
+                and duration >= o.min_duration_s
+            ):
+                self._report()
+            return self.count
+
         self.streak = self.streak + 1 if returned else 0
         if self.streak >= o.stable_frames:
             self._report('Movement was too short to evaluate reliably.' if duration < o.min_duration_s else None)
         return self.count
+
+    def _update_pushup_peak(self, features, timestamp_s):
+        options = self.options
+        angle = features[0]
+        if angle <= self.lowest_angle:
+            self.lowest_angle = angle
+            self.pushup_peak_index = None
+            return
+        if self.pushup_peak_index is None or angle >= self.buffer[self.pushup_peak_index][0][0]:
+            self.pushup_peak_index = len(self.buffer) - 1
+            return
+
+        peak_features, peak_at = self.buffer[self.pushup_peak_index]
+        peak_angle = peak_features[0]
+        # A drop of 4.5 degrees confirms the elbow has passed its extension peak.
+        if (
+            peak_angle - angle < 0.025
+            or min(self.anchor[0][0], peak_angle) - self.lowest_angle < options.pushup_min_range
+            or peak_at - self.anchor[1] < options.min_duration_s
+        ):
+            return
+
+        del self.buffer[self.pushup_peak_index + 1:]
+        self._report()
+        if options.cooldown_s > 0:
+            return
+        self.phase = 'ready'
+        self.anchor = (peak_features, peak_at)
+        self.last_at = self.last_sample = self.last_valid_at = timestamp_s
+        if peak_angle - angle >= options.departure:
+            self.phase = 'moving'
+            self.buffer = [self.anchor, (features, timestamp_s)]
+            self.lowest_angle = angle

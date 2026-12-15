@@ -17,6 +17,14 @@ BODY_CONNECTIONS = (
 )
 
 
+def preview_percent(result):
+    """Hide small failed movements without changing the recorded DTW score."""
+    coverage = result.get('coverage')
+    if not result.get('accepted') and coverage is not None and coverage < 0.70:
+        return None
+    return result.get('percent')
+
+
 class PosePreviewConsumer:
     def __init__(self, *, run_dir, mirror_preview=False, visibility=0.55,
                  max_age_s=0.5, window_name='WakeFlow - Pose and DTW'):
@@ -93,12 +101,11 @@ class PosePreviewConsumer:
                 if issue:
                     lines.append(issue)
             result = state.get('last_evaluation')
-            if result is not None:
-                percent = result.get('percent')
+            if result is not None and state.get('phase') != 'moving':
+                percent = preview_percent(result)
                 score = f'{percent:.1f}% similar' if percent is not None else 'Not scored'
-                accepted = result.get('accepted')
-                status = 'UNSCORED' if accepted is None else ('PASSED' if accepted else 'NOT PASSED')
-                lines.append(f"Last attempt #{result['attempt']}: {score} | {status}")
+                status = ' | PASS' if result.get('accepted') else ''
+                lines.append(f"Last attempt #{result['attempt']}: {score}{status}")
                 lines.append(result['reason'])
 
         scale = max(0.3, min(0.6, width / 1100))

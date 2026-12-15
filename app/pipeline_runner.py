@@ -118,6 +118,10 @@ def run_pipeline(args, cfg: dict, source) -> None:
             close = getattr(reasoner, "close", None)
             if callable(close):
                 close()
+        for registered_module in reversed(registered):
+            close = getattr(registered_module.module, "close", None)
+            if callable(close):
+                close()
         if not args.no_display:
             cv2.destroyAllWindows()
         metadata['module_calls'] = dict(engine.counts)

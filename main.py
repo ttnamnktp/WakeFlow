@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from app.pipeline_runner import run_pipeline
+from core.video_source import VideoSourceError
 
 
 def parse_args():
@@ -34,7 +35,10 @@ def main():
     source = cfg['video']['source']
     if args.source is not None:
         source = int(args.source) if args.source.isdecimal() else args.source
-    return run_pipeline(args, cfg, source)
+    try:
+        return run_pipeline(args, cfg, source)
+    except VideoSourceError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == '__main__':

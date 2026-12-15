@@ -1,0 +1,143 @@
+# Stage 3: core + independent TSM and Farneback modules.
+video:
+  source: 0
+scheduling:
+  tsm_target_fps: 8  # inherited from original standalone Online TSM demo
+recognition:
+  tsm_dir: modules/recognition/backbones  # override with --tsm-dir
+  checkpoint: checkpoints/recognition/online_tsm/mobilenet_v2/best.pt  # override with --checkpoint
+  classes: [Squat, Push-up]
+  warmup_frames: 16   # inherited display behavior; not architecture
+  logit_avg_window: 8  # inherited optional smoothing; NOT temporal cache
+  device: auto
+
+# Inherited FROM test_flow_E.py: flow resolution, corner and Farneback settings.
+tracking:
+  size_wh: [320, 240] # pixels. All tracked coordinates and E(t) use these units.
+  max_points: 100
+  quality_level: 0.01
+  min_distance: 6
+  block_size: 5
+  # NEW optional tracking-epoch management, not rep detection.
+  min_points: 10
+  min_valid_fraction: 0.20
+  auto_reinitialize: true
+  farneback:
+    pyr_scale: 0.5
+    levels: 3
+    winsize: 15
+    iterations: 3
+    poly_n: 5
+    poly_sigma: 1.2
+    flags: 0
+
+logging:
+  run_root: experiments
+  log_tracks: true # Can grow large in extended webcam runs; set false if needed.
+  save_fields: true
+  field_save_every: 10  # inherited from flow experiment; count flow-ready frames
+  field_downsample: 4  # inherited spatial decimation; vector magnitude unchanged
+
+display:
+  mirror_preview: false  # mirror preview only; never feed mirrored frames to modules
+flow_visualization:
+  history: 240
+  grid_step: 12
+  arrow_scale: 6.0 # visualization only
+  arrow_threshold: 0.25 # visualization only; px / processed frame
+
+# Opt-in Unified Feature Stream. Use: python main.py --mode pipeline
+# 'target_fps_from' keeps the EXISTING TSM 8 FPS setting as the single source.
+# New plugins need only their own class and one config entry here.
+feature_pipeline:
+  store:
+    max_events_per_topic: 240
+    max_events_by_topic:
+      flow.observation: 2  # dense HxWx2 arrays: keep very short history
+  modules:
+    - name: tsm
+      class: modules.recognition.tsm_adapter:TSMAdapter
+      config_section: recognition
+      target_fps_from: scheduling.tsm_target_fps
+      enabled: true
+    - name: optical_flow
+      class: modules.tracking.optical_flow_adapter:OpticalFlowAdapter
+      config_section: tracking
+      target_fps: null  # every input frame (original behavior)
+      enabled: true
+    - name: pixel_mean
+      class: modules.image_stats.pixel_mean:PixelMeanModule
+      target_fps: null
+      enabled: true
+
+# Stage 3: independent modules consume Stage-2 events and publish decisions.
+reasoning_pipeline:
+  modules:
+    - name: darkness_counter
+      class: reasoning.darkness_counter.darkness_counter:DarknessCounter
+      enabled: true
+      params:
+        input_topic: image.pixel_mean
+        output_topic: decision.darkness
+        threshold: 80.0   # demo heuristic, not calibrated
+        min_dark_s: 3.0   # seconds measured using frame timestamps
+
+# Stage-4 subscribers. Change/add consumers here, NOT in pipeline_runner.py.
+# Built-in consumers retain the original CSV formats and OpenCV windows.
+consumers:
+  - name: event_index
+    class: app.consumers.event_index:EventIndexConsumer
+    enabled: true
+  - name: tsm_csv
+    class: app.consumers.tsm_csv:TSMCSVConsumer
+    requires_modules: [tsm]
+    enabled: true
+  - name: motion_csv
+    class: app.consumers.motion_csv:MotionCSVConsumer
+    requires_modules: [optical_flow]
+    params_from:
+      log_tracks: logging.log_tracks
+      save_fields: logging.save_fields
+      field_save_every: logging.field_save_every
+      field_downsample: logging.field_downsample
+    enabled: true
+  - name: main_preview
+    class: app.consumers.main_preview:MainPreviewConsumer
+    display_only: true
+    params_from:
+      mirror_preview: display.mirror_preview
+      warmup_frames: recognition.warmup_frames
+      classes: recognition.classes
+      
+    params:
+      extra_fields:
+        - topic: image.pixel_mean
+          field: mean_value
+          label: Pixel mean
+          precision: 1
+          max_age_s: 1.0
+
+        - topic: decision.darkness
+          field: dark_count
+          label: Dark count
+          max_age_s: 1.0
+
+        - topic: decision.darkness
+          field: dark_elapsed_s
+          label: Dark duration (s)
+          precision: 1
+          max_age_s: 1.0
+
+    enabled: true
+
+  - name: flow_preview
+    class: app.consumers.flow_preview:FlowPreviewConsumer
+    display_only: true
+    requires_modules: [optical_flow]
+    params_from:
+      mirror_preview: display.mirror_preview
+      history: flow_visualization.history
+      grid_step: flow_visualization.grid_step
+      arrow_scale: flow_visualization.arrow_scale
+      arrow_threshold: flow_visualization.arrow_threshold
+    enabled: true
